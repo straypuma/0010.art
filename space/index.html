@@ -300,13 +300,14 @@
     <section id="v-mint" hidden>
       <div class="head"><button class="link" type="button" data-back>← all systems</button><button class="link" type="button" data-hide>hide</button></div>
       <h2>Mint info</h2>
-      <h3>Allowlist phase</h3>
-      <p>The allowlist closed on November 20 at 11:59 pm EST.</p>
-      <h3>Mint phase</h3>
+      <h3>First mint</h3>
+      <p>November 27 to December 1 · 105 pieces</p>
+      <h3>Open mint</h3>
+      <!-- Once the open mint has a start, add the row <dt>Begins</dt><dd id="mintBegins">the date</dd> here: the menu's Mint entry shows that text. -->
       <dl>
-        <dt>Begins</dt><dd id="mintBegins">November 27th</dd>
-        <dt>Allowlist</dt><dd>48 hours · 0.0099 ETH</dd>
-        <dt>Public</dt><dd>48 hours · 0.015 ETH</dd>
+        <dt>Price</dt><dd>0.015 ETH</dd>
+        <dt>Limit</dt><dd>20 pieces a wallet</dd>
+        <dt>Supply</dt><dd>2,000 pieces, the first 105 included</dd>
       </dl>
       <p><a class="btn mint" href="https://0010.art/vigil/mint/" target="_blank" rel="noopener">mint</a></p>
     </section>
@@ -323,7 +324,7 @@
     </div>
   </div>
 </dialog>
-<script>window.VIGIL_MINT = {"name":"Ethereum","vigil":"0xE0bfd00063D7E1f7895217F865D1550A2Ca5a0DF","rpcs":["https://ethereum-rpc.publicnode.com","https://1rpc.io/eth","https://eth.drpc.org"]};</script>
+<script>window.VIGIL_MINT = {"name":"Ethereum","vigil":"0x653D43c2B865ED451Ad2d969EF9Eaa0C7E206e6B","rpcs":["https://ethereum-rpc.publicnode.com","https://1rpc.io/eth","https://eth.drpc.org"]};</script>
 <script src="piece.js"></script>
 <script>
 // Vigil realms: Vigil pieces as clusters of small systems that you look at from where you are (an experiment for the mint
@@ -1665,7 +1666,7 @@ $('navCairn').onclick = () => ready && openCairn();
 $('navDraw').onclick = () => ready && ($('figCard').hidden ? openFig() : closeFig());
 $('figClose').onclick = closeFig;
 $('navMint').onclick = () => { showView('mint'); openPanel(true); };
-$('mintWhen').textContent = $('mintBegins').textContent;      // (the menu's date is the one written in the mint info)
+$('mintWhen').textContent = $('mintBegins')?.textContent || '';      // (the menu's date is the one written in the mint info, when it has one)
 $('filter').oninput = e => { const q = e.target.value.trim().toLowerCase(); for (const r of $('rows').children) r.hidden = !!q && !r.dataset.find.includes(q); };
 document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
 function start() { if (!raf && !document.hidden && ready && !collOpen()) { last = performance.now(); raf = requestAnimationFrame(frame); } }
