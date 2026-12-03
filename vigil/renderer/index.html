@@ -49,7 +49,7 @@
     <li id="s-writer"><span class="what">Trait writer</span><span class="state"></span><button>save</button><input id="writer" type="text" spellcheck="false" autocomplete="off" placeholder="0x… the address of the wallet that writes traits"></li>
     <li id="s-traits"><span class="what">Write the pieces' traits by hand</span><span class="state"></span><button>write traits</button></li>
     <li id="s-show"><span class="what">Listed with the traits</span><span class="state"><label><input type="checkbox" data-bit="1"> seed</label><label><input type="checkbox" data-bit="2"> family</label><label><input type="checkbox" data-bit="4"> family seed</label><label><input type="checkbox" data-bit="8"> place in family</label><label><input type="checkbox" data-bit="16"> seed in the description</label></span><button>save</button></li>
-    <li id="s-centre"><span class="what">Leave out Centre where it is "none"</span><span class="state"></span><button>leave out</button></li>
+    <li id="s-none"><span class="what">Leave out traits that are "none"</span><span class="state"></span><button>leave out</button></li>
     <li id="s-again"><span class="what">Ask marketplaces to read the pieces again</span><span class="state"></span><button>ask</button></li>
     <li id="s-stills"><span class="what">Stills</span><span class="state"></span><button class="ghost">check again</button></li>
   </ol>
@@ -113,16 +113,20 @@ async function connect(provider) {
 
 // ---- what the chain holds
 const S = { has: new Map() };   // (has: each piece that has traits -> its stored traits, read once)
-// Trait values that are not listed: written as 0, which the renderer skips. Centre names what sits at a whorl's centre (a
-// black hole or a planet) and is "none" on every piece without a whorl, so it is listed only where there is one (the
-// artist, 2026-12-02). tools/write-traits.mjs writes traits the same way.
-const LEFT_OUT = { Centre: 'none' }, CENTRE_LOT = 250;   // (CENTRE_LOT: pieces a transaction when Centre "none" is left out of pieces written before)
+// Trait values that are not listed: written as 0, which the renderer skips. The artist (2026-12-02) wants no trait that
+// reads "none" on the great majority of pieces: Centre is "none" on every piece without a whorl (93%), Rare on every
+// piece without a rare feature (88%); each is listed only where a piece has one. Whorl itself keeps its "none" (the
+// artist: "leave whorl"). tools/write-traits.mjs writes traits the same way.
+const LEFT_OUT = { Centre: 'none', Rare: 'none' }, NONE_LOT = 250;   // (NONE_LOT: pieces a transaction when they are left out of pieces written before)
 const pack = row => row.reduce((a, [i, v]) => LEFT_OUT[S.names[i]] === v ? a : a | (BigInt(S.values[i].indexOf(v) + 1) << BigInt(8 * i)), 0n);
 const byteOf = (p, i) => Number((p >> BigInt(8 * i)) & 255n);
-// the pieces whose stored traits list Centre as "none", and how many list a centre
-const centreAt = () => S.names.indexOf('Centre');
-const centreNone = () => { const i = centreAt(), n = i < 0 ? 0 : S.values[i].indexOf('none') + 1; return n ? [...S.has].filter(([, p]) => byteOf(p, i) === n).map(([id]) => id) : []; };
-const centres = () => { const i = centreAt(); return i < 0 ? 0 : [...S.has.values()].filter(p => { const v = byteOf(p, i); return v && S.values[i][v - 1] !== 'none'; }).length; };
+// the left-out values as [trait, value number] in the renderer's list; a piece's stored traits without them; the pieces that
+// still list one, and how many list each
+const leftOut = () => Object.entries(LEFT_OUT).map(([k, v]) => { const i = S.names.indexOf(k); return i < 0 ? null : [i, S.values[i].indexOf(v) + 1]; }).filter(x => x && x[1] > 0);
+const cleared = p => leftOut().reduce((a, [i, n]) => byteOf(a, i) === n ? a & ~(255n << BigInt(8 * i)) : a, p);
+const listedNone = () => [...S.has].filter(([, p]) => cleared(p) !== p).map(([id]) => id);
+const noneCounts = () => leftOut().map(([i, n]) => [S.names[i], [...S.has.values()].filter(p => byteOf(p, i) === n).length]).filter(([, c]) => c);
+const and = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || '';
 const each = async (list, f) => { const out = []; for (let i = 0; i < list.length; i += 20) out.push(...await Promise.all(list.slice(i, i + 20).map(f))); return out; };   // 20 reads at a time
 const SEED = /^[0-9a-z]{10}$/, code = w => new TextDecoder().decode(bytesOf(w.slice(0, 20)));
 const addrOf = h => '0x' + h.slice(24, 64), none = a => !a || /^0x0*$/.test(a);
@@ -220,10 +224,10 @@ function render() {
   writerRow();
   step('s-traits', all && !!S.r && !todo, !S.r || !all ? '' : `${S.supply} pieces. ${todo ? `${todo} without traits: ${S.bare.slice(0, 12).map(id => '#' + id).join(', ')}${todo > 12 ? ' \u2026' : ''}.` : 'All have their traits.'}${wait ? ` ${wait} without a stored seed yet.` : ''}`, o && all && !!S.r && todo > 0);
   showRow();
-  const cn = centreNone(), ready = o && !!S.r && all && centreAt() >= 0, lots = Math.ceil(cn.length / CENTRE_LOT);
-  step('s-centre', !!S.r && all && !cn.length, !S.r || !all ? 'Centre is "none" on every piece without a whorl. This leaves it out of those pieces, so that Centre is listed only on pieces with a whorl.'
-    : cn.length ? `Listed on ${cn.length} pieces, every one without a whorl. Leaving it out rewrites their traits in ${lots > 1 ? `${lots} transactions` : 'one transaction'}. Centre then stays on the ${centres()} pieces with a whorl, and new pieces are written the same way.`
-    : `Centre is listed only on the ${centres()} pieces with a whorl.`, ready && cn.length > 0);
+  const ln = listedNone(), lots = Math.ceil(ln.length / NONE_LOT), kinds = and(Object.keys(LEFT_OUT));
+  step('s-none', !!S.r && all && !ln.length, !S.r || !all ? `${kinds} are left out of a piece’s traits where they are "none", so each is listed only on pieces that have one.`
+    : ln.length ? `Listed as "none": ${noneCounts().map(([k, c]) => `${k} on ${c} pieces`).join(', ')}. Leaving "none" out rewrites the traits of ${ln.length} pieces in ${lots > 1 ? `${lots} transactions` : 'one transaction'}. ${kinds} are then listed only where they are not "none", and new pieces are written the same way.`
+    : `${kinds} are listed only where they are not "none".`, o && !!S.r && all && ln.length > 0);
   step('s-again', false, 'Marketplaces are told when the renderer is connected and when traits are written. This asks them to read every piece again, for a change they are not told about (what is listed, the stills).', o && S.connected && S.supply > 0);
   step('s-stills', false, stills === null ? '' : stills.length ? `No still yet for ${stills.length} of ${S.stored}: ${stills.slice(0, 12).map(p => '#' + p.id).join(', ')}${stills.length > 12 ? ' \u2026' : ''}` : `All ${S.stored} stills are there.`, !!S.images && S.stored > 0);
 }
@@ -339,18 +343,17 @@ $('s-traits').querySelector('button').onclick = () => act(async () => {
   await send({ to: S.r, data: '0x' + D.sel.r['setTraits(uint256[],uint256[])'] + encArgs([{ d: encUints(list.map(p => p.id)) }, { d: encUints(packed) }]) }, `Writing the traits of ${list.length} piece${list.length > 1 ? 's' : ''}`);
 });
 
-// Centre "none" left out: the pieces that list it keep their other traits and get 0 for Centre, CENTRE_LOT pieces a
-// transaction. Each piece's traits are read again first, so what is sent is what the renderer holds now. The renderer
-// tells marketplaces, as it does whenever traits are written.
-$('s-centre').querySelector('button').onclick = () => act(async () => {
-  const i = centreAt(), n = S.values[i].indexOf('none') + 1, cut = ~(255n << BigInt(8 * i));
+// The left-out values taken out of pieces written before: each such piece keeps its other traits and gets 0 for those,
+// NONE_LOT pieces a transaction. Each piece's traits are read again first, so what is sent is what the renderer holds
+// now. The renderer tells marketplaces, as it does whenever traits are written.
+$('s-none').querySelector('button').onclick = () => act(async () => {
   say('Reading the pieces’ traits.');
-  const held = await each(centreNone(), async id => [id, BigInt('0x' + await call(S.r, D.sel.r['traitsOf(uint256)'] + word(id)))]);
+  const held = await each(listedNone(), async id => [id, BigInt('0x' + await call(S.r, D.sel.r['traitsOf(uint256)'] + word(id)))]);
   held.forEach(([id, p]) => S.has.set(id, p));
-  const list = held.filter(([, p]) => byteOf(p, i) === n);
-  for (let k = 0, lots = Math.ceil(list.length / CENTRE_LOT); k < list.length; k += CENTRE_LOT) {
-    const part = list.slice(k, k + CENTRE_LOT), packed = part.map(([, p]) => p & cut);
-    await send({ to: S.r, data: '0x' + D.sel.r['setTraits(uint256[],uint256[])'] + encArgs([{ d: encUints(part.map(([id]) => id)) }, { d: encUints(packed) }]) }, lots > 1 ? `Leaving out Centre "none", part ${k / CENTRE_LOT + 1} of ${lots}` : 'Leaving out Centre "none"');
+  const list = held.filter(([, p]) => cleared(p) !== p);
+  for (let k = 0, lots = Math.ceil(list.length / NONE_LOT); k < list.length; k += NONE_LOT) {
+    const part = list.slice(k, k + NONE_LOT), packed = part.map(([, p]) => cleared(p));
+    await send({ to: S.r, data: '0x' + D.sel.r['setTraits(uint256[],uint256[])'] + encArgs([{ d: encUints(part.map(([id]) => id)) }, { d: encUints(packed) }]) }, lots > 1 ? `Leaving out the "none" traits, part ${k / NONE_LOT + 1} of ${lots}` : 'Leaving out the "none" traits');
     part.forEach(([id], j) => S.has.set(id, packed[j]));
   }
 });
